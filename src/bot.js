@@ -72,7 +72,7 @@ bot.action(/^type:(washer|dryer)$/, async (ctx) => {
   if (free.length === 0) {
     const next      = getNextFreeBookingForType.get(type);
     const timeNote  = next
-      ? `\nSoonest free: ~${formatTime(parseSqliteUTC(next.expected_end_at))}`
+      ? `\nSoonest free: ~${minsRemaining(next.expected_end_at)} min`
       : '';
     await ctx.editMessageText(
       `${typeName}:\n${statusLines.join('\n')}\n\nAll ${pluralType(type)} are in use.${timeNote}`,
@@ -170,10 +170,10 @@ bot.action(/^start:(\d+)$/, async (ctx) => {
 
   const updated = getBookingById.get(bookingId);
   const machine  = getMachineById.get(booking.machine_id);
-  const endTime  = parseSqliteUTC(updated.expected_end_at);
+  const mins     = minsRemaining(updated.expected_end_at);
 
   await ctx.editMessageText(
-    `${machine.label} is now in use.\nExpected finish: ~${formatTime(endTime)}\n\nPress End when you collect your laundry.`,
+    `${machine.label} is now in use.\n${mins} min remaining.\n\nPress End when you collect your laundry.`,
     Markup.inlineKeyboard([[Markup.button.callback('End', `end:${bookingId}`)]])
   );
 });
@@ -263,7 +263,8 @@ function machineStatusLine(m) {
   const booking = getActiveBookingForMachine.get(m.id);
   if (m.status === 'booked') return `• ${m.label} — Booked (not started yet)`;
   if (booking?.expected_end_at) {
-    return `• ${m.label} — In use until ~${formatTime(parseSqliteUTC(booking.expected_end_at))}`;
+    const mins = minsRemaining(booking.expected_end_at);
+    return `• ${m.label} — In use, ${mins} min left`;
   }
   return `• ${m.label} — In use`;
 }
@@ -300,8 +301,9 @@ function parseSqliteUTC(str) {
   return new Date(str.replace(' ', 'T') + 'Z');
 }
 
-function formatTime(date) {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function minsRemaining(endAtStr) {
+  const diff = parseSqliteUTC(endAtStr) - Date.now();
+  return Math.max(0, Math.round(diff / 60000));
 }
 
 function pluralType(type) {
