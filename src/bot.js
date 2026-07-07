@@ -61,6 +61,14 @@ bot.action(/^type:(washer|dryer)$/, async (ctx) => {
   const free         = machines.filter((m) => m.status === 'free');
   const typeName     = capitalize(pluralType(type));
 
+  if (machines.length === 0) {
+    await ctx.editMessageText(
+      `No ${pluralType(type)} have been set up yet. Ask your hall admin to seed the bot.`,
+      Markup.inlineKeyboard([[Markup.button.callback('Back', 'menu')]])
+    );
+    return;
+  }
+
   if (free.length === 0) {
     const next      = getNextFreeBookingForType.get(type);
     const timeNote  = next
@@ -193,20 +201,22 @@ bot.action(/^queue:(washer|dryer)$/, async (ctx) => {
   const userId = ctx.from.id;
   const chatId = ctx.chat.id;
 
-  if (isUserInQueue.get(type, userId)) {
-    await ctx.editMessageText(
-      `You're already in the ${type} queue. We'll message you when one is free.`,
-      Markup.inlineKeyboard([[Markup.button.callback('Main menu', 'menu')]])
-    );
-    return;
+  const alreadyQueued = isUserInQueue.get(type, userId);
+  if (!alreadyQueued) {
+    addToQueue.run(type, userId, chatId);
   }
 
-  addToQueue.run(type, userId, chatId);
   const queue    = getQueueForType.all(type);
   const position = queue.findIndex((q) => q.telegram_user_id === userId) + 1;
+  const machines = getMachinesByType.all(type);
+  const statusLines = machines.map((m) => machineStatusLine(m));
+
+  const queueNote = position === 1
+    ? `You're next in line.`
+    : `You're #${position} in line (${position - 1} person${position - 1 > 1 ? 's' : ''} ahead of you).`;
 
   await ctx.editMessageText(
-    `You're #${position} in the ${type} queue.\nWe'll message you when one is free.`,
+    `${capitalize(pluralType(type))}:\n${statusLines.join('\n')}\n\n${queueNote}\nWe'll notify you when one is free.`,
     Markup.inlineKeyboard([[Markup.button.callback('Main menu', 'menu')]])
   );
 });

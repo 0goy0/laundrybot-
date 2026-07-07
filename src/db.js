@@ -25,7 +25,8 @@ db.exec(`
     started_at       TEXT,
     expected_end_at  TEXT,
     status           TEXT NOT NULL DEFAULT 'booked'
-                         CHECK(status IN ('booked','in_use','done','cancelled'))
+                         CHECK(status IN ('booked','in_use','done','cancelled')),
+    done_notified    INTEGER NOT NULL DEFAULT 0
   );
 
   CREATE TABLE IF NOT EXISTS Queue (
@@ -36,6 +37,9 @@ db.exec(`
     requested_at     TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+
+// Migrate existing DBs that don't have done_notified yet
+try { db.exec(`ALTER TABLE Booking ADD COLUMN done_notified INTEGER NOT NULL DEFAULT 0`); } catch (_) {}
 
 // ── Machine ──────────────────────────────────────────────────────────────────
 const getAllMachines        = db.prepare('SELECT * FROM Machine ORDER BY type, id');
@@ -70,7 +74,6 @@ const getActiveBookingForMachine = db.prepare(`
   SELECT * FROM Booking WHERE machine_id = ? AND status IN ('booked','in_use') LIMIT 1
 `);
 
-// Sets started_at = now, expected_end_at = now + duration, status = in_use
 const startBooking = db.prepare(`
   UPDATE Booking
   SET started_at      = datetime('now'),
@@ -82,7 +85,7 @@ const startBooking = db.prepare(`
 const endBooking    = db.prepare(`UPDATE Booking SET status = 'done'      WHERE id = ?`);
 const cancelBooking = db.prepare(`UPDATE Booking SET status = 'cancelled' WHERE id = ?`);
 
-// Soonest in_use booking to finish for a machine type (for "next free" estimate)
+// Soonest in_use booking to finish for a machine type
 const getNextFreeBookingForType = db.prepare(`
   SELECT b.expected_end_at, m.label AS machine_label
   FROM Booking b JOIN Machine m ON b.machine_id = m.id
@@ -90,6 +93,18 @@ const getNextFreeBookingForType = db.prepare(`
   ORDER BY b.expected_end_at ASC
   LIMIT 1
 `);
+
+// in_use bookings past expected_end_at but not yet notified
+const getBookingsToNotify = db.prepare(`
+  SELECT b.*, m.label AS machine_label, m.type AS machine_type
+  FROM Booking b JOIN Machine m ON b.machine_id = m.id
+  WHERE b.status = 'in_use'
+    AND b.expected_end_at IS NOT NULL
+    AND b.expected_end_at < datetime('now')
+    AND b.done_notified = 0
+`);
+
+const markDoneNotified = db.prepare(`UPDATE Booking SET done_notified = 1 WHERE id = ?`);
 
 // in_use bookings past expected_end_at + 15-minute grace
 const getExpiredBookings = db.prepare(`
@@ -130,6 +145,8 @@ module.exports = {
   endBooking,
   cancelBooking,
   getNextFreeBookingForType,
+  getBookingsToNotify,
+  markDoneNotified,
   getExpiredBookings,
   getStalledBookings,
   addToQueue,
