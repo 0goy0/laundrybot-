@@ -1,7 +1,16 @@
 require('dotenv').config();
-require('./db');
+const { db } = require('./db');
 const { bot }            = require('./bot');
 const { startScheduler } = require('./scheduler');
+
+if (process.env.SEED_ON_START === 'true') {
+  db.exec(`DELETE FROM Queue; DELETE FROM Booking; DELETE FROM Machine;
+    DELETE FROM sqlite_sequence WHERE name IN ('Machine','Booking','Queue');`);
+  const ins = db.prepare(`INSERT INTO Machine (type, label, status) VALUES (?, ?, 'free')`);
+  for (let i = 1; i <= 4; i++) ins.run('washer', `Washer ${i}`);
+  for (let i = 1; i <= 2; i++) ins.run('dryer',  `Dryer ${i}`);
+  console.log('DB seeded.');
+}
 
 startScheduler(bot.telegram);
 
