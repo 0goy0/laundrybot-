@@ -1,7 +1,8 @@
 const { DatabaseSync } = require('node:sqlite');
 const path = require('path');
 
-const db = new DatabaseSync(path.join(__dirname, '..', 'laundrybot.db'));
+const dbPath = process.env.DB_PATH || path.join(__dirname, '..', 'laundrybot.db');
+const db = new DatabaseSync(dbPath);
 
 db.exec('PRAGMA journal_mode = WAL');
 db.exec('PRAGMA foreign_keys = ON');
