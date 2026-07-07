@@ -129,6 +129,13 @@ bot.action(/^dur:(\d+):custom$/, async (ctx) => {
   await ctx.editMessageText('How many minutes do you need? (Type a number, e.g. 75)');
 });
 
+// ── /status ───────────────────────────────────────────────────────────────────
+bot.command('status', async (ctx) => {
+  const machines = getAllMachines.all();
+  const lines    = machines.map((m) => machineStatusLine(m));
+  await ctx.reply('Machine status:\n\n' + lines.join('\n'));
+});
+
 // ── Incoming text (custom duration input) ─────────────────────────────────────
 bot.on('text', async (ctx) => {
   if (ctx.session?.step === 'awaiting_custom_duration') {
@@ -226,13 +233,6 @@ bot.action('menu', async (ctx) => {
   await ctx.answerCbQuery();
   ctx.session = { step: null, machineId: null };
   await ctx.editMessageText('What would you like to use?', mainMenu());
-});
-
-// ── /status ───────────────────────────────────────────────────────────────────
-bot.command('status', async (ctx) => {
-  const machines = getAllMachines.all();
-  const lines    = machines.map((m) => machineStatusLine(m));
-  await ctx.reply('Machine status:\n\n' + lines.join('\n'));
 });
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
